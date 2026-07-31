@@ -1,11 +1,14 @@
 <?php
 
 use App\Models\Cliente;
+use App\Models\Usuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
 test('puede crear un cliente', function () {
+    $admin = Usuario::factory()->create(['role' => 'admin']);
+
     $payload = [
         'documento_identidad' => '1234567890',
         'nombres' => 'Ana',
@@ -16,14 +19,16 @@ test('puede crear un cliente', function () {
         'estado' => 'activo',
     ];
 
-    $response = $this->post(route('clientes.store'), $payload);
+    $response = $this->actingAs($admin)->post(route('clientes.store'), $payload);
 
     $response->assertRedirect(route('clientes.index'));
     $this->assertDatabaseHas('clientes', $payload);
 });
 
 test('valida campos requeridos en cliente', function () {
-    $response = $this->post(route('clientes.store'), []);
+    $admin = Usuario::factory()->create(['role' => 'admin']);
+
+    $response = $this->actingAs($admin)->post(route('clientes.store'), []);
 
     $response->assertSessionHasErrors([
         'documento_identidad',
@@ -37,9 +42,10 @@ test('valida campos requeridos en cliente', function () {
 });
 
 test('puede actualizar y eliminar un cliente', function () {
+    $admin = Usuario::factory()->create(['role' => 'admin']);
     $cliente = Cliente::factory()->create();
 
-    $response = $this->put(route('clientes.update', $cliente), [
+    $response = $this->actingAs($admin)->put(route('clientes.update', $cliente), [
         'documento_identidad' => $cliente->documento_identidad,
         'nombres' => 'Nombre actualizado',
         'apellidos' => $cliente->apellidos,
@@ -56,8 +62,8 @@ test('puede actualizar y eliminar un cliente', function () {
         'estado' => 'inactivo',
     ]);
 
-    $deleteResponse = $this->delete(route('clientes.destroy', $cliente));
+    $deleteResponse = $this->actingAs($admin)->delete(route('clientes.destroy', $cliente));
 
     $deleteResponse->assertRedirect(route('clientes.index'));
-    $this->assertDatabaseMissing('clientes', ['id' => $cliente->id]);
+    $this->assertSoftDeleted('clientes', ['id' => $cliente->id]);
 });

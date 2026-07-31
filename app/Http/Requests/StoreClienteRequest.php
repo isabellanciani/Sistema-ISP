@@ -6,29 +6,44 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StoreClienteRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, ValidationRule|array<mixed>|string>
-     */
     public function rules(): array
     {
         return [
-            'documento_identidad' => ['required', 'string', 'max:20', 'unique:clientes,documento_identidad'],
-            'nombres' => ['required', 'string', 'max:100'],
-            'apellidos' => ['required', 'string', 'max:100'],
+            'documento_identidad' => ['required', 'numeric', 'digits_between:5,20', 'unique:clientes,documento_identidad'],
+            'nombres' => ['required', 'string', 'max:100', 'regex:/^[a-zA-ZñÑáéíóúÁÉÍÓÚ\s]+$/'],
+            'apellidos' => ['required', 'string', 'max:100', 'regex:/^[a-zA-ZñÑáéíóúÁÉÍÓÚ\s]+$/'],
             'direccion' => ['required', 'string', 'max:255'],
-            'telefono' => ['required', 'string', 'max:20'],
+            'telefono' => ['required', 'numeric', 'digits_between:7,15'],
             'email' => ['required', 'email', 'max:150', 'unique:clientes,email'],
             'estado' => ['required', 'in:activo,inactivo'],
+            'plan_id' => ['required', 'exists:planes_servicio,id'],
+            'password' => ['required', 'string', 'min:6'],
+            'servicios' => ['nullable', 'array'],
+            'servicios.*' => ['exists:servicios_adicionales,id'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'documento_identidad.numeric' => 'El documento de identidad debe contener solo números.',
+            'documento_identidad.digits_between' => 'El documento debe tener entre 5 y 20 dígitos.',
+            'documento_identidad.unique' => 'Este documento ya se encuentra registrado.',
+            'nombres.regex' => 'El nombre solo puede contener letras y espacios.',
+            'apellidos.regex' => 'Los apellidos solo pueden contener letras y espacios.',
+            'telefono.numeric' => 'El número de teléfono debe contener solo dígitos.',
+            'telefono.digits_between' => 'El teléfono debe tener entre 7 y 15 dígitos.',
+            'email.email' => 'Por favor, ingrese una dirección de correo electrónico válida.',
+            'email.unique' => 'Este correo electrónico ya está en uso.',
+            'estado.in' => 'El estado seleccionado no es válido.',
+            'plan_id.required' => 'Debe seleccionar un plan para el cliente.',
+            'password.required' => 'La contraseña es obligatoria.',
+            'password.min' => 'La contraseña debe tener al menos 6 caracteres.',
         ];
     }
 }

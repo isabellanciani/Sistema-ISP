@@ -2,79 +2,107 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\ClienteCreado;
 use App\Http\Requests\StoreClienteRequest;
 use App\Http\Requests\UpdateClienteRequest;
 use App\Models\Cliente;
+use App\Models\PlanServicio;
+use App\Models\ServicioAdicional;
+use Illuminate\Http\Request;
 
 class ClienteController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function index(Request $request)
     {
-        $clientes = Cliente::orderBy('id', 'desc')->paginate(10);
+        $search = $request->get('search');
+
+        $clientes = Cliente::query()
+            ->when($search, function ($query, $search) {
+                return $query->where('documento_identidad', 'LIKE', "%{$search}%")
+                    ->orWhere('nombres', 'LIKE', "%{$search}%")
+                    ->orWhere('apellidos', 'LIKE', "%{$search}%")
+                    ->orWhere('email', 'LIKE', "%{$search}%");
+            })
+            ->orderBy('id', 'desc')
+            ->paginate(10)
+            ->withQueryString();
 
         return view('clientes.index', compact('clientes'));
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
     public function create()
     {
-        return view('clientes.create', ['cliente' => new Cliente()]);
+        $serviciosAdicionales = ServicioAdicional::all();
+        $planes = PlanServicio::all();
+        return view('clientes.create', [
+            'cliente' => new Cliente(),
+            'serviciosAdicionales' => $serviciosAdicionales,
+            'planes' => $planes
+        ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(StoreClienteRequest $request)
     {
-        Cliente::create($request->validated());
+        $validated = $request->validated();
+        $password = $request->input('password', 'cliente123');
+
+        $cliente = Cliente::create($validated);
+
+        if ($request->has('servicios')) {
+            $cliente->serviciosAdicionales()->attach($request->servicios);
+        }
+
+        event(new ClienteCreado($cliente, $password));
 
         return redirect()
             ->route('clientes.index')
-            ->with('success', 'Cliente creado correctamente.');
+            ->with('success', 'Cliente creado correctamente. La factura se generará en breve.');
     }
 
-    /**
-     * Display the specified resource.
-     */
     public function show(Cliente $cliente)
     {
+        $cliente->load(['serviciosAdicionales', 'plan']);
         return view('clientes.show', compact('cliente'));
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
     public function edit(Cliente $cliente)
     {
-        return view('clientes.edit', compact('cliente'));
+        $serviciosAdicionales = ServicioAdicional::all();
+        $planes = PlanServicio::all();
+        $cliente->load('serviciosAdicionales');
+        return view('clientes.edit', compact('cliente', 'serviciosAdicionales', 'planes'));
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
     public function update(UpdateClienteRequest $request, Cliente $cliente)
     {
         $cliente->update($request->validated());
+
+        $cliente->serviciosAdicionales()->sync($request->servicios ?? []);
 
         return redirect()
             ->route('clientes.index')
             ->with('success', 'Cliente actualizado correctamente.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
     public function destroy(Cliente $cliente)
     {
         $cliente->delete();
 
         return redirect()
             ->route('clientes.index')
-            ->with('success', 'Cliente eliminado correctamente.');
+            ->with('success', 'Cliente enviado a la papelera (Soft Delete).');
+    }
+
+    public function papelera()
+    {
+        $eliminados = Cliente::onlyTrashed()->paginate(10);
+        return view('clientes.papelera', compact('eliminados'));
+    }
+
+    public function restaurar($id)
+    {
+        $cliente = Cliente::onlyTrashed()->findOrFail($id);
+        $cliente->restore();
+        return back()->with('success', 'Cliente restaurado correctamente.');
     }
 }
